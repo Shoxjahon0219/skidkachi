@@ -7,12 +7,14 @@ import { Context, Markup, Telegraf } from "telegraf";
 import { Address } from "./models/address.model";
 import { Op } from "sequelize";
 import { AddressService } from "./address/address.service";
+import { Car } from "./models/car.model";
 
 @Injectable()
 export class BotService {
   constructor(
     @InjectModel(Bot) private readonly botModel: typeof Bot,
     @InjectModel(Address) private readonly addressModel: typeof Address,
+    @InjectModel(Car) private readonly carModel: typeof Car,
     @InjectBot(BOT_NAME) private readonly bot: Telegraf<Context>,
     private readonly addressService: AddressService
   ) {}
@@ -136,6 +138,46 @@ export class BotService {
             }
           }
           //----------------------CAR-----------------------
+
+          const car = await this.carModel.findOne({
+            where: { user_id, last_state: { [Op.ne]: "finish" } },
+            order: [["id", "DESC"]],
+          });
+          if (car) {
+            const regexNumber =
+              /^(?:(0[1]|10|20|25|30|40|50|60|70|75|80|85|90|95)\s?[A-Z]\s?\d{3}\s?[A-Z]{2}|(0[1]|10|20|25|30|40|50|60|70|75|80|85|90|95)\d{3,4}[A-Z]{3})$/;
+            switch (car.last_state) {
+              case "car_number":
+                const number = ctx.message.text;
+                if (regexNumber.test(number)) {
+                  car.car_number = number;
+                  car.last_state = "color";
+                  car.save();
+                  await ctx.replyWithHTML("Mashina rangini kriting");
+                } else {
+                  await ctx.replyWithHTML(
+                    "notog'ri formatda kritdingiz qaytadan kritin"
+                  );
+                }
+                break;
+
+              case "color":
+                const color = ctx.message.text;
+                car.color = color;
+                car.last_state = "year";
+                car.save();
+                await ctx.replyWithHTML("Mashina yilini kriting");
+                break;
+
+              case "brand":
+                const brand = ctx.message.text;
+                car.brand = brand;
+                car.last_state = "Brand";
+                car.save();
+                await ctx.replyWithHTML("Mashina brendini kriting");
+                break;
+            }
+          }
           //----------------------SHOP-----------------------
         }
       }
@@ -218,7 +260,9 @@ export class BotService {
   async mainMenu(ctx: Context, menuText = "Asosiy menyu") {
     try {
       await ctx.replyWithHTML(menuText, {
-        ...Markup.keyboard([["Sozlamalar", "Manzillar"]]).resize(),
+        ...Markup.keyboard([
+          ["Sozlamalar", "Manzillar", "Mashinalar"],
+        ]).resize(),
       });
     } catch (error) {
       console.log(error);
